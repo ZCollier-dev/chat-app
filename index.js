@@ -6,6 +6,7 @@ import mongoose from "mongoose";
 import session from "express-session";
 import nocache from "nocache";
 import bcrypt from "bcrypt";
+import dotenv from "dotenv"; // load environment variables from .env file
 
 import Message from "./models/Message.mjs";
 import User from "./models/User.mjs"
@@ -14,9 +15,17 @@ import { isAuthenticated, isAdmin } from "./middleware/authenticate.mjs";
 import { fileURLToPath } from "node:url";
 import { dirname } from "node:path";
 
-// MongoDB constants
-const PORT = 3000;
-const MONGO_URI = "mongodb://localhost:27017/realtime_chat";
+// enable dotenv
+dotenv.config()
+
+// constants
+// NOTICE: Make sure firewall destination on port allows incoming on tcp
+// When attempting to connect to server from another computer on local network during development, use server's local IP address
+// If both computers on separat enetworks, port forwarding may be required
+// Deployment to IaaS (Infrastructure as a Service) services may make things easier, at the cost of the program's data being held outside of own infrastructure and are subject to the whims of the IaaS company
+const PORT = process.env.PORT || 3000;
+const DB_HOST = process.env.DB_HOST || "localhost"
+const MONGO_URI = `mongodb://${DB_HOST}:27017/realtime_chat`
 
 // ExpressJS initialization
 const app = express();
@@ -146,15 +155,13 @@ app.get("/signup", (req, res) => {
 });
 
 // Requests signup data from user, compares username to database, checks for correct admin code if role will be admin, redirects if successful and depending on role
-// <Typically, the secret admin code would be stored more securely, but for the purposes of this project, the Secret Admin Code to enter when registering as an admin is:
-// "SECRET_ADMIN_CODE">
 app.post("/signup", async (req, res) => {
 	const { username, password, role, adminCode } = req.body;
 	const existing = await User.findOne({ username });
 	if (existing)
 		return res.render("index/signup", { errorMessage: "Username taken" });
 
-	if (role === "admin" && adminCode !== "SECRET_ADMIN_CODE") {
+	if (role === "admin" && adminCode !== process.env.ADMIN_CODE) {
 		return res.render("index/signup", { errorMessage: "Invalid admin code" });
 	}
 
@@ -256,7 +263,7 @@ app.post("/logout", (req, res) => {
 mongoose
 	.connect(MONGO_URI)
 	.then(() =>
-		app.listen(PORT, () =>
+		app.listen(PORT, "0.0.0.0", () =>
 			console.log(`Server running at http://localhost:${PORT}`)
 		)
 	)
